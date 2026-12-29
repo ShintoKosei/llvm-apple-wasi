@@ -1,0 +1,9 @@
+build/
+build-host/
+build-wasi/
+dist/
+.cache/
+*.wasm
+*.tar.gz
+*.o
+__pycache__/

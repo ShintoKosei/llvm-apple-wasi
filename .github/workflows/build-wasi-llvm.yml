@@ -1,0 +1,287 @@
+name: Build LLVM Apple WASI Toolchain
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      llvm_tag:
+        description: "Upstream llvm-project git tag"
+        required: false
+        default: "llvmorg-19.1.7"
+      wasi_sdk_version:
+        description: "Upstream wasi-sdk release major version"
+        required: false
+        default: "25"
+      release_tag:
+        description: "Release tag to publish (defaults to GITHUB_REF_NAME on tag push)"
+        required: false
+        default: ""
+      publish_release:
+        description: "Create or update a GitHub Release with SHA256SUMS.txt"
+        type: boolean
+        required: false
+        default: false
+      include_apple_cross_core:
+        description: "Attempt to build apple-cross-core.wasm (wasm32-wasip1 +simd128) from ShintoKosei/apple-cross-action"
+        type: boolean
+        required: false
+        default: true
+      apple_cross_action_ref:
+        description: "Branch/tag of ShintoKosei/apple-cross-action for apple-cross-core.wasm"
+        required: false
+        default: "main"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-llvm-wasi:
+    name: Build & Verify wasm32-wasip1 LLVM/Clang/LLD
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      LLVM_TAG: ${{ inputs.llvm_tag || 'llvmorg-19.1.7' }}
+      WASI_SDK_MAJOR: ${{ inputs.wasi_sdk_version || '25' }}
+      BINARYEN_VERSION: "version_121"
+      WASMTIME_VERSION: "v29.0.1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Reclaim runner disk space for LLVM build
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Install host build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build clang lld python3 curl tar xz-utils ccache
+
+      - name: Download wasi-sdk, Binaryen wasm-opt, and wasmtime
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tools"
+
+          WASI_URL="https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_MAJOR}/wasi-sdk-${WASI_SDK_MAJOR}.0-x86_64-linux.tar.gz"
+          echo "Downloading ${WASI_URL}"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/wasi-sdk.tar.gz" "$WASI_URL"
+          tar -xzf "$RUNNER_TEMP/wasi-sdk.tar.gz" -C "$RUNNER_TEMP/tools"
+          rm -f "$RUNNER_TEMP/wasi-sdk.tar.gz"
+          WASI_SDK_DIR="$(find "$RUNNER_TEMP/tools" -maxdepth 1 -type d -name 'wasi-sdk-*' | head -n 1)"
+          echo "WASI_SDK_DIR=${WASI_SDK_DIR}" >> "$GITHUB_ENV"
+
+          BIN_URL="https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_VERSION}/binaryen-${BINARYEN_VERSION}-x86_64-linux.tar.gz"
+          echo "Downloading ${BIN_URL}"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/binaryen.tar.gz" "$BIN_URL"
+          tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP/tools"
+          rm -f "$RUNNER_TEMP/binaryen.tar.gz"
+          BINARYEN_BIN="$(find "$RUNNER_TEMP/tools" -maxdepth 2 -type d -name 'bin' -path '*binaryen*' | head -n 1)"
+          echo "$BINARYEN_BIN" >> "$GITHUB_PATH"
+
+          WT_URL="https://github.com/bytecodealliance/wasmtime/releases/download/${WASMTIME_VERSION}/wasmtime-${WASMTIME_VERSION}-x86_64-linux.tar.xz"
+          echo "Downloading ${WT_URL}"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/wasmtime.tar.xz" "$WT_URL"
+          tar -xJf "$RUNNER_TEMP/wasmtime.tar.xz" -C "$RUNNER_TEMP/tools"
+          rm -f "$RUNNER_TEMP/wasmtime.tar.xz"
+          WT_DIR="$(find "$RUNNER_TEMP/tools" -maxdepth 1 -type d -name 'wasmtime-*' | head -n 1)"
+          echo "$WT_DIR" >> "$GITHUB_PATH"
+
+      - name: Verify WASI toolchain, wasm-opt, and wasmtime
+        run: |
+          "$WASI_SDK_DIR/bin/clang" --version
+          wasm-opt --version
+          wasmtime --version
+
+      - name: Shallow clone upstream llvm-project
+        run: |
+          git clone --depth 1 --branch "$LLVM_TAG" \
+            https://github.com/llvm/llvm-project.git "$RUNNER_TEMP/llvm-project"
+
+      - name: Build native host TableGen tools
+        run: |
+          cmake -G Ninja \
+            -S "$RUNNER_TEMP/llvm-project/llvm" \
+            -B "$RUNNER_TEMP/build-host" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DLLVM_USE_LINKER=lld \
+            -DLLVM_TARGETS_TO_BUILD="AArch64;X86" \
+            -DLLVM_ENABLE_PROJECTS="clang;lld" \
+            -DLLVM_INCLUDE_TESTS=OFF \
+            -DLLVM_INCLUDE_EXAMPLES=OFF \
+            -DLLVM_INCLUDE_BENCHMARKS=OFF \
+            -DCLANG_INCLUDE_TESTS=OFF
+          cmake --build "$RUNNER_TEMP/build-host" \
+            --target llvm-tblgen clang-tblgen llvm-min-tblgen \
+            --parallel "$(nproc)"
+
+      - name: Configure & build streamlined LLVM/Clang/LLD for wasm32-wasip1
+        run: |
+          set -euo pipefail
+          TOOLCHAIN_FILE="$WASI_SDK_DIR/share/cmake/wasi-sdk-p1.cmake"
+          if [ ! -f "$TOOLCHAIN_FILE" ]; then
+            TOOLCHAIN_FILE="$WASI_SDK_DIR/share/cmake/wasi-sdk.cmake"
+          fi
+
+          WASI_COMMON_FLAGS="-D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_MMAN -fno-exceptions"
+          WASI_LINK_FLAGS="-lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-mman -Wl,--stack-first -Wl,-z,stack-size=8388608 -Wl,--max-memory=2147483648"
+
+          cmake -G Ninja \
+            -S "$RUNNER_TEMP/llvm-project/llvm" \
+            -B "$RUNNER_TEMP/build-wasi" \
+            -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN_FILE" \
+            -DWASI_SDK_PREFIX="$WASI_SDK_DIR" \
+            -DCMAKE_SYSTEM_NAME=WASI \
+            -DCMAKE_BUILD_TYPE=MinSizeRel \
+            -DCMAKE_C_FLAGS="$WASI_COMMON_FLAGS" \
+            -DCMAKE_CXX_FLAGS="$WASI_COMMON_FLAGS" \
+            -DCMAKE_EXE_LINKER_FLAGS="$WASI_LINK_FLAGS" \
+            -DLLVM_HOST_TRIPLE=wasm32-wasip1 \
+            -DLLVM_DEFAULT_TARGET_TRIPLE=arm64-apple-ios16.0 \
+            -DLLVM_TARGETS_TO_BUILD="AArch64;X86" \
+            -DLLVM_ENABLE_PROJECTS="clang;lld" \
+            -DLLVM_TABLEGEN="$RUNNER_TEMP/build-host/bin/llvm-tblgen" \
+            -DCLANG_TABLEGEN="$RUNNER_TEMP/build-host/bin/clang-tblgen" \
+            -DLLVM_NATIVE_TOOL_DIR="$RUNNER_TEMP/build-host/bin" \
+            -DCLANG_SPAWN_CC1=OFF \
+            -DCLANG_ENABLE_ARCMT=OFF \
+            -DCLANG_ENABLE_STATIC_ANALYZER=OFF \
+            -DCLANG_PLUGIN_SUPPORT=OFF \
+            -DCLANG_INCLUDE_TESTS=OFF \
+            -DCLANG_INCLUDE_DOCS=OFF \
+            -DLLVM_ENABLE_THREADS=OFF \
+            -DLLVM_ENABLE_LIBXML2=OFF \
+            -DLLVM_ENABLE_ZSTD=OFF \
+            -DLLVM_ENABLE_ZLIB=OFF \
+            -DLLVM_ENABLE_TERMINFO=OFF \
+            -DLLVM_ENABLE_LIBEDIT=OFF \
+            -DLLVM_ENABLE_LIBPFM=OFF \
+            -DLLVM_ENABLE_BACKTRACES=OFF \
+            -DLLVM_ENABLE_CRASH_OVERRIDES=OFF \
+            -DLLVM_ENABLE_PLUGINS=OFF \
+            -DLLVM_ENABLE_EH=OFF \
+            -DLLVM_ENABLE_RTTI=OFF \
+            -DLLVM_ENABLE_PIC=OFF \
+            -DLLVM_INCLUDE_TESTS=OFF \
+            -DLLVM_INCLUDE_EXAMPLES=OFF \
+            -DLLVM_INCLUDE_BENCHMARKS=OFF \
+            -DLLVM_INCLUDE_UTILS=OFF \
+            -DLLVM_INCLUDE_DOCS=OFF \
+            -DLLVM_BUILD_TOOLS=ON \
+            -DHAVE_POSIX_SPAWN=0 \
+            -DHAVE_BACKTRACE=0
+
+          cmake --build "$RUNNER_TEMP/build-wasi" \
+            --target clang lld llvm-ar llvm-lipo llvm-strip clang-resource-headers \
+            --parallel "$(nproc)"
+
+      - name: Optimize .wasm binaries with wasm-opt -Oz and pack clang-resource-headers
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          WASM_OPT_FLAGS="-Oz --strip-debug --enable-bulk-memory --enable-sign-ext --enable-mutable-globals --enable-nontrapping-float-to-int --enable-simd"
+
+          find_built_wasm() {
+            local base="$1"
+            for cand in \
+              "$RUNNER_TEMP/build-wasi/bin/${base}.wasm" \
+              "$RUNNER_TEMP/build-wasi/bin/${base}"; do
+              if [ -f "$cand" ]; then
+                echo "$cand"
+                return 0
+              fi
+            done
+            echo "ERROR: built WASI binary not found for ${base}" >&2
+            ls -la "$RUNNER_TEMP/build-wasi/bin" >&2
+            return 1
+          }
+
+          CLANG_BIN="$(find_built_wasm clang)"
+          LLD_BIN="$(find_built_wasm lld)"
+          AR_BIN="$(find_built_wasm llvm-ar)"
+          LIPO_BIN="$(find_built_wasm llvm-lipo)"
+          STRIP_BIN="$(find_built_wasm llvm-strip)"
+
+          wasm-opt $WASM_OPT_FLAGS "$CLANG_BIN" -o dist/clang-apple.wasm
+          wasm-opt $WASM_OPT_FLAGS "$LLD_BIN"   -o dist/ld64-lld.wasm
+          wasm-opt $WASM_OPT_FLAGS "$AR_BIN"    -o dist/llvm-ar.wasm
+          wasm-opt $WASM_OPT_FLAGS "$LIPO_BIN"  -o dist/llvm-lipo.wasm
+          wasm-opt $WASM_OPT_FLAGS "$STRIP_BIN" -o dist/llvm-strip.wasm
+
+          CLANG_RES_DIR="$(find "$RUNNER_TEMP/build-wasi/lib/clang" -maxdepth 2 -type d -name 'include' | head -n 1)"
+          if [ -z "$CLANG_RES_DIR" ] || [ ! -d "$CLANG_RES_DIR" ]; then
+            echo "ERROR: clang resource headers not found" >&2
+            exit 1
+          fi
+          # Pack dereferenced zero-symlink tarball containing include/...
+          tar -chzf dist/clang-resource-headers.tar.gz -C "$(dirname "$CLANG_RES_DIR")" include
+          ls -lh dist/
+
+      - name: Optional integration slot — build apple-cross-core.wasm (wasm32-wasip1 +simd128)
+        if: ${{ inputs.include_apple_cross_core != false }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          CORE_REF="${{ inputs.apple_cross_action_ref || 'main' }}"
+          git clone --depth 1 --branch "$CORE_REF" \
+            https://github.com/ShintoKosei/apple-cross-action.git "$RUNNER_TEMP/apple-cross-action"
+          if [ -f "$RUNNER_TEMP/apple-cross-action/crates/apple-cross-core/Cargo.toml" ]; then
+            rustup target add wasm32-wasip1
+            RUSTFLAGS="-C target-feature=+simd128" cargo build \
+              --manifest-path "$RUNNER_TEMP/apple-cross-action/crates/apple-cross-core/Cargo.toml" \
+              --release --locked --target wasm32-wasip1
+            CORE_WASM="$RUNNER_TEMP/apple-cross-action/crates/apple-cross-core/target/wasm32-wasip1/release/apple-cross-core.wasm"
+            if [ -f "$CORE_WASM" ]; then
+              wasm-opt -Oz --strip-debug --enable-bulk-memory --enable-sign-ext \
+                --enable-mutable-globals --enable-nontrapping-float-to-int --enable-simd \
+                "$CORE_WASM" -o dist/apple-cross-core.wasm
+              ls -lh dist/apple-cross-core.wasm
+            fi
+          fi
+
+      - name: Run cloud wasmtime E2E smoke test (C + ObjC -> ld64.lld -> arm64 Mach-O)
+        run: |
+          python3 scripts/smoke_test_wasi.py dist
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          (cd dist && LC_ALL=C sha256sum *.wasm *.tar.gz > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload WASI toolchain artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: llvm-apple-wasi-dist
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.release_tag }}"
+          if [ -z "$TAG" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if ! echo "$TAG" | grep -qE '^v[0-9]'; then
+            TAG="v19.1.7-wasi.1"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "llvm-apple-wasi ${TAG} (${LLVM_TAG})" \
+              --notes "Streamlined wasm32-wasip1 LLVM/Clang/LLD build (${LLVM_TAG}, wasi-sdk ${WASI_SDK_MAJOR}, -DCLANG_SPAWN_CC1=OFF, wasm-opt -Oz). Zero Apple SDK files included. Verified via wasmtime E2E C/ObjC compile + ld64.lld ARM64 Mach-O link."
+          fi
