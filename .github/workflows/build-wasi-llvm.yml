@@ -101,10 +101,12 @@ jobs:
           wasm-opt --version
           wasmtime --version
 
-      - name: Shallow clone upstream llvm-project
+      - name: Shallow clone upstream llvm-project and apply WASI portability patch
         run: |
           git clone --depth 1 --branch "$LLVM_TAG" \
             https://github.com/llvm/llvm-project.git "$RUNNER_TEMP/llvm-project"
+          git -C "$RUNNER_TEMP/llvm-project" apply --check -v "$GITHUB_WORKSPACE/patches/llvm-19-wasi.patch"
+          git -C "$RUNNER_TEMP/llvm-project" apply -v "$GITHUB_WORKSPACE/patches/llvm-19-wasi.patch"
 
       - name: Build native host TableGen tools
         run: |
@@ -134,7 +136,7 @@ jobs:
           fi
 
           WASI_COMMON_FLAGS="-D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_MMAN -fno-exceptions"
-          WASI_LINK_FLAGS="-lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-mman -Wl,--stack-first -Wl,-z,stack-size=8388608 -Wl,--max-memory=2147483648"
+          WASI_LINK_FLAGS="-lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-mman -Wl,--stack-first -Wl,-z,stack-size=8388608 -Wl,--max-memory=4294967296"
 
           cmake -G Ninja \
             -S "$RUNNER_TEMP/llvm-project/llvm" \
@@ -142,6 +144,7 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN_FILE" \
             -DWASI_SDK_PREFIX="$WASI_SDK_DIR" \
             -DCMAKE_SYSTEM_NAME=WASI \
+            -DWASI=1 \
             -DCMAKE_BUILD_TYPE=MinSizeRel \
             -DCMAKE_C_FLAGS="$WASI_COMMON_FLAGS" \
             -DCMAKE_CXX_FLAGS="$WASI_COMMON_FLAGS" \
