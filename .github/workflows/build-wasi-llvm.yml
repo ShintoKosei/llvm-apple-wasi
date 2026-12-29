@@ -85,7 +85,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP/tools"
           rm -f "$RUNNER_TEMP/binaryen.tar.gz"
           BINARYEN_BIN="$(find "$RUNNER_TEMP/tools" -maxdepth 2 -type d -name 'bin' -path '*binaryen*' | head -n 1)"
-          echo "$BINARYEN_BIN" >> "$GITHUB_PATH"
+          echo "BINARYEN_BIN=${BINARYEN_BIN}" >> "$GITHUB_ENV"
 
           WT_URL="https://github.com/bytecodealliance/wasmtime/releases/download/${WASMTIME_VERSION}/wasmtime-${WASMTIME_VERSION}-x86_64-linux.tar.xz"
           echo "Downloading ${WT_URL}"
@@ -98,7 +98,7 @@ jobs:
       - name: Verify WASI toolchain, wasm-opt, and wasmtime
         run: |
           "$WASI_SDK_DIR/bin/clang" --version
-          wasm-opt --version
+          "$BINARYEN_BIN/wasm-opt" --version
           wasmtime --version
 
       - name: Shallow clone upstream llvm-project and apply WASI portability patch
@@ -215,11 +215,11 @@ jobs:
           LIPO_BIN="$(find_built_wasm llvm-lipo)"
           STRIP_BIN="$(find_built_wasm llvm-strip)"
 
-          wasm-opt $WASM_OPT_FLAGS "$CLANG_BIN" -o dist/clang-apple.wasm
-          wasm-opt $WASM_OPT_FLAGS "$LLD_BIN"   -o dist/ld64-lld.wasm
-          wasm-opt $WASM_OPT_FLAGS "$AR_BIN"    -o dist/llvm-ar.wasm
-          wasm-opt $WASM_OPT_FLAGS "$LIPO_BIN"  -o dist/llvm-lipo.wasm
-          wasm-opt $WASM_OPT_FLAGS "$STRIP_BIN" -o dist/llvm-strip.wasm
+          "$BINARYEN_BIN/wasm-opt" $WASM_OPT_FLAGS "$CLANG_BIN" -o dist/clang-apple.wasm
+          "$BINARYEN_BIN/wasm-opt" $WASM_OPT_FLAGS "$LLD_BIN"   -o dist/ld64-lld.wasm
+          "$BINARYEN_BIN/wasm-opt" $WASM_OPT_FLAGS "$AR_BIN"    -o dist/llvm-ar.wasm
+          "$BINARYEN_BIN/wasm-opt" $WASM_OPT_FLAGS "$LIPO_BIN"  -o dist/llvm-lipo.wasm
+          "$BINARYEN_BIN/wasm-opt" $WASM_OPT_FLAGS "$STRIP_BIN" -o dist/llvm-strip.wasm
 
           CLANG_RES_DIR="$(find "$RUNNER_TEMP/build-wasi/lib/clang" -maxdepth 2 -type d -name 'include' | head -n 1)"
           if [ -z "$CLANG_RES_DIR" ] || [ ! -d "$CLANG_RES_DIR" ]; then
@@ -245,7 +245,7 @@ jobs:
               --release --locked --target wasm32-wasip1
             CORE_WASM="$RUNNER_TEMP/apple-cross-action/crates/apple-cross-core/target/wasm32-wasip1/release/apple-cross-core.wasm"
             if [ -f "$CORE_WASM" ]; then
-              wasm-opt -Oz --strip-debug --enable-bulk-memory --enable-sign-ext \
+              "$BINARYEN_BIN/wasm-opt" -Oz --strip-debug --enable-bulk-memory --enable-sign-ext \
                 --enable-mutable-globals --enable-nontrapping-float-to-int --enable-simd \
                 "$CORE_WASM" -o dist/apple-cross-core.wasm
               ls -lh dist/apple-cross-core.wasm

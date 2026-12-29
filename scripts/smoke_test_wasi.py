@@ -202,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
             "install-name:    '/usr/lib/libSystem.B.dylib'\n"
             "exports:\n"
             "  - targets:         [ arm64-ios ]\n"
-            "    symbols:         [ __exit, _objc_msgSend, _objc_empty_cache, _objc_empty_vtable ]\n"
+            "    symbols:         [ __exit, _objc_msgSend, __objc_empty_cache, __objc_empty_vtable ]\n"
             "...\n",
             encoding="utf-8",
         )
@@ -255,7 +255,17 @@ def main(argv: list[str] | None = None) -> int:
             )
             _, _, cmds = _inspect_macho64(wd / "smoke-arm64-stripped")
             assert LC_CODE_SIGNATURE in cmds, "apple-cross-core.wasm codesign did not embed LC_CODE_SIGNATURE"
-            print("Verified apple-cross-core.wasm codesign LC_CODE_SIGNATURE!", flush=True)
+            _run(
+                [
+                    *_wasmtime_base(wasmtime_bin, wd, core_wasm),
+                    "macho-verify",
+                    "--strict-codesign",
+                    "--no-check-linkage",
+                    "smoke-arm64-stripped",
+                ],
+                wd,
+            )
+            print("Verified apple-cross-core.wasm codesign + macho-verify --strict-codesign!", flush=True)
         else:
             print("Note: apple-cross-core.wasm not present in dist; skipped optional core smoke test.", flush=True)
 

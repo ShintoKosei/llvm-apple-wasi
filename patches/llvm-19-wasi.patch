@@ -1,8 +1,8 @@
 diff --git a/clang/lib/Driver/Driver.cpp b/clang/lib/Driver/Driver.cpp
-index 28c3b52483e51..9bb94bbab6931 100644
+index f9dc8ab24..12903b7be 100644
 --- a/clang/lib/Driver/Driver.cpp
 +++ b/clang/lib/Driver/Driver.cpp
-@@ -1578,7 +1578,7 @@ bool Driver::getCrashDiagnosticFile(StringRef ReproCrashFilename,
+@@ -1581,7 +1581,7 @@ bool Driver::getCrashDiagnosticFile(StringRef ReproCrashFilename,
      CrashDiagDir = "/";
    path::append(CrashDiagDir, "Library/Logs/DiagnosticReports");
    int PID =
@@ -11,8 +11,30 @@ index 28c3b52483e51..9bb94bbab6931 100644
        getpid();
  #else
        0;
+diff --git a/clang/tools/driver/cc1_main.cpp b/clang/tools/driver/cc1_main.cpp
+index f5e5fad36..baf84e575 100644
+--- a/clang/tools/driver/cc1_main.cpp
++++ b/clang/tools/driver/cc1_main.cpp
+@@ -51,7 +51,7 @@
+ #include "llvm/TargetParser/RISCVISAInfo.h"
+ #include <cstdio>
+ 
+-#ifdef CLANG_HAVE_RLIMITS
++#if defined(CLANG_HAVE_RLIMITS) && !defined(__wasi__)
+ #include <sys/resource.h>
+ #endif
+ 
+@@ -78,7 +78,7 @@ static void LLVMErrorHandler(void *UserData, const char *Message,
+   llvm::sys::Process::Exit(GenCrashDiag ? 70 : 1);
+ }
+ 
+-#ifdef CLANG_HAVE_RLIMITS
++#if defined(CLANG_HAVE_RLIMITS) && !defined(__wasi__)
+ /// Attempt to ensure that we have at least 8MiB of usable stack space.
+ static void ensureSufficientStack() {
+   struct rlimit rlim;
 diff --git a/lld/Common/Filesystem.cpp b/lld/Common/Filesystem.cpp
-index c2d3644191c9f..3aaa8e9b2f020 100644
+index c2d364419..3aaa8e9b2 100644
 --- a/lld/Common/Filesystem.cpp
 +++ b/lld/Common/Filesystem.cpp
 @@ -45,8 +45,11 @@ void lld::unlinkAsync(StringRef path) {
@@ -29,7 +51,7 @@ index c2d3644191c9f..3aaa8e9b2f020 100644
    // output in FILE_SHARE_DELETE mode. This allows us to delete the
    // file (by moving it to a temporary filename and then deleting
 diff --git a/llvm/cmake/config-ix.cmake b/llvm/cmake/config-ix.cmake
-index 0aae13e30f2ab..cb405d5cf9888 100644
+index 0aae13e30..cb405d5cf 100644
 --- a/llvm/cmake/config-ix.cmake
 +++ b/llvm/cmake/config-ix.cmake
 @@ -300,6 +300,7 @@ check_symbol_exists(getrlimit "sys/types.h;sys/time.h;sys/resource.h" HAVE_GETRL
@@ -41,7 +63,7 @@ index 0aae13e30f2ab..cb405d5cf9888 100644
  check_symbol_exists(strerror_s string.h HAVE_DECL_STRERROR_S)
  check_symbol_exists(setenv stdlib.h HAVE_SETENV)
 diff --git a/llvm/cmake/modules/HandleLLVMOptions.cmake b/llvm/cmake/modules/HandleLLVMOptions.cmake
-index 5ca580fbb59c5..11cc1af78b9ba 100644
+index 5ca580fbb..6baef9982 100644
 --- a/llvm/cmake/modules/HandleLLVMOptions.cmake
 +++ b/llvm/cmake/modules/HandleLLVMOptions.cmake
 @@ -217,6 +217,10 @@ elseif(FUCHSIA OR UNIX)
@@ -56,7 +78,7 @@ index 5ca580fbb59c5..11cc1af78b9ba 100644
    set(LLVM_ON_WIN32 0)
    set(LLVM_ON_UNIX 0)
 diff --git a/llvm/include/llvm/ADT/bit.h b/llvm/include/llvm/ADT/bit.h
-index c42b5e686bdc9..e57d54e04a317 100644
+index c42b5e686..e57d54e04 100644
 --- a/llvm/include/llvm/ADT/bit.h
 +++ b/llvm/include/llvm/ADT/bit.h
 @@ -29,7 +29,7 @@
@@ -69,7 +91,7 @@ index c42b5e686bdc9..e57d54e04a317 100644
  #elif defined(_AIX)
  #include <sys/machine.h>
 diff --git a/llvm/include/llvm/Config/config.h.cmake b/llvm/include/llvm/Config/config.h.cmake
-index ff30741c8f360..21a8f31e34a93 100644
+index ff30741c8..21a8f31e3 100644
 --- a/llvm/include/llvm/Config/config.h.cmake
 +++ b/llvm/include/llvm/Config/config.h.cmake
 @@ -164,6 +164,10 @@
@@ -84,7 +106,7 @@ index ff30741c8f360..21a8f31e34a93 100644
  #cmakedefine HAVE_SETENV ${HAVE_SETENV}
  
 diff --git a/llvm/lib/ExecutionEngine/Interpreter/ExternalFunctions.cpp b/llvm/lib/ExecutionEngine/Interpreter/ExternalFunctions.cpp
-index 4f8f883a75f32..1d933ab710974 100644
+index 4f8f883a7..1d933ab71 100644
 --- a/llvm/lib/ExecutionEngine/Interpreter/ExternalFunctions.cpp
 +++ b/llvm/lib/ExecutionEngine/Interpreter/ExternalFunctions.cpp
 @@ -34,7 +34,9 @@
@@ -110,7 +132,7 @@ index 4f8f883a75f32..1d933ab710974 100644
  }
  
 diff --git a/llvm/lib/Support/CrashRecoveryContext.cpp b/llvm/lib/Support/CrashRecoveryContext.cpp
-index f53aea177d612..4cb2d2271262f 100644
+index f53aea177..4cb2d2271 100644
 --- a/llvm/lib/Support/CrashRecoveryContext.cpp
 +++ b/llvm/lib/Support/CrashRecoveryContext.cpp
 @@ -13,8 +13,17 @@
@@ -141,7 +163,7 @@ index f53aea177d612..4cb2d2271262f 100644
    volatile unsigned Failed : 1;
    unsigned SwitchedThread : 1;
    unsigned ValidJumpBuffer : 1;
-@@ -50,7 +61,7 @@ struct CrashRecoveryContextImpl {
+@@ -50,7 +61,7 @@ public:
    /// Called when the separate crash-recovery thread was finished, to
    /// indicate that we don't need to clear the thread-local CurrentContext.
    void setSwitchedThread() {
@@ -150,7 +172,7 @@ index f53aea177d612..4cb2d2271262f 100644
      SwitchedThread = true;
  #endif
    }
-@@ -72,19 +83,23 @@ struct CrashRecoveryContextImpl {
+@@ -72,19 +83,23 @@ public:
  
      CRC->RetCode = RetCode;
  
@@ -238,7 +260,7 @@ index f53aea177d612..4cb2d2271262f 100644
  #else
    llvm::sys::unregisterHandlers();
 diff --git a/llvm/lib/Support/InitLLVM.cpp b/llvm/lib/Support/InitLLVM.cpp
-index b7e463a19122d..e3f8bb13f2f73 100644
+index b7e463a19..e3f8bb13f 100644
 --- a/llvm/lib/Support/InitLLVM.cpp
 +++ b/llvm/lib/Support/InitLLVM.cpp
 @@ -47,6 +47,7 @@ InitLLVM::InitLLVM(int &Argc, const char **&Argv,
@@ -258,7 +280,7 @@ index b7e463a19122d..e3f8bb13f2f73 100644
  #ifdef __MVS__
  
 diff --git a/llvm/lib/Support/LockFileManager.cpp b/llvm/lib/Support/LockFileManager.cpp
-index ea040ccf22b99..c754136d7cb09 100644
+index ea040ccf2..c754136d7 100644
 --- a/llvm/lib/Support/LockFileManager.cpp
 +++ b/llvm/lib/Support/LockFileManager.cpp
 @@ -94,7 +94,7 @@ static std::error_code getHostID(SmallVectorImpl<char> &HostID) {
@@ -280,7 +302,7 @@ index ea040ccf22b99..c754136d7cb09 100644
    if (getHostID(StoredHostID))
      return true; // Conservatively assume it's executing on error.
 diff --git a/llvm/lib/Support/Signals.cpp b/llvm/lib/Support/Signals.cpp
-index 9f9030e79d104..ec5a183705d6e 100644
+index 9f9030e79..ec5a18370 100644
 --- a/llvm/lib/Support/Signals.cpp
 +++ b/llvm/lib/Support/Signals.cpp
 @@ -273,9 +273,19 @@ static bool printMarkupStackTrace(StringRef Argv0, void **StackTrace, int Depth,
@@ -307,7 +329,7 @@ index 9f9030e79d104..ec5a183705d6e 100644
  #include "Windows/Signals.inc"
  #endif
 diff --git a/llvm/lib/Support/Unix/Memory.inc b/llvm/lib/Support/Unix/Memory.inc
-index bac208a7d543c..2fa9db84c9774 100644
+index bac208a7d..2fa9db84c 100644
 --- a/llvm/lib/Support/Unix/Memory.inc
 +++ b/llvm/lib/Support/Unix/Memory.inc
 @@ -163,6 +163,11 @@ std::error_code Memory::releaseMappedMemory(MemoryBlock &M) {
@@ -323,7 +345,7 @@ index bac208a7d543c..2fa9db84c9774 100644
    if (M.Address == nullptr || M.AllocatedSize == 0)
      return std::error_code();
 diff --git a/llvm/lib/Support/Unix/Path.inc b/llvm/lib/Support/Unix/Path.inc
-index 6e679f74869f0..e40621ebac551 100644
+index cf05db546..d831ad50b 100644
 --- a/llvm/lib/Support/Unix/Path.inc
 +++ b/llvm/lib/Support/Unix/Path.inc
 @@ -32,7 +32,9 @@
@@ -392,7 +414,7 @@ index 6e679f74869f0..e40621ebac551 100644
  }
  
  void expand_tilde(const Twine &path, SmallVectorImpl<char> &dest) {
-@@ -770,11 +783,15 @@ std::error_code status(int FD, file_status &Result) {
+@@ -770,26 +783,42 @@ std::error_code status(int FD, file_status &Result) {
  }
  
  unsigned getUmask() {
@@ -408,7 +430,34 @@ index 6e679f74869f0..e40621ebac551 100644
  }
  
  std::error_code setPermissions(const Twine &Path, perms Permissions) {
-@@ -880,7 +897,7 @@ void mapped_file_region::dontNeedImpl() {
++#if defined(__wasi__)
++  (void)Path;
++  (void)Permissions;
++  return std::error_code();
++#else
+   SmallString<128> PathStorage;
+   StringRef P = Path.toNullTerminatedStringRef(PathStorage);
+ 
+   if (::chmod(P.begin(), Permissions))
+     return errnoAsErrorCode();
+   return std::error_code();
++#endif
+ }
+ 
+ std::error_code setPermissions(int FD, perms Permissions) {
++#if defined(__wasi__)
++  (void)FD;
++  (void)Permissions;
++  return std::error_code();
++#else
+   if (::fchmod(FD, Permissions))
+     return errnoAsErrorCode();
+   return std::error_code();
++#endif
+ }
+ 
+ std::error_code setLastAccessAndModificationTime(int FD, TimePoint<> AccessTime,
+@@ -880,7 +909,7 @@ void mapped_file_region::dontNeedImpl() {
    assert(Mode == mapped_file_region::readonly);
    if (!Mapping)
      return;
@@ -417,7 +466,7 @@ index 6e679f74869f0..e40621ebac551 100644
      // If we don't have madvise, or it isn't beneficial, treat this as a no-op.
  #elif defined(POSIX_MADV_DONTNEED)
    ::posix_madvise(Mapping, Size, POSIX_MADV_DONTNEED);
-@@ -1224,6 +1241,9 @@ Expected<size_t> readNativeFileSlice(file_t FD, MutableArrayRef<char> Buf,
+@@ -1224,6 +1253,9 @@ Expected<size_t> readNativeFileSlice(file_t FD, MutableArrayRef<char> Buf,
  }
  
  std::error_code tryLockFile(int FD, std::chrono::milliseconds Timeout) {
@@ -427,7 +476,7 @@ index 6e679f74869f0..e40621ebac551 100644
    auto Start = std::chrono::steady_clock::now();
    auto End = Start + Timeout;
    do {
-@@ -1241,9 +1261,13 @@ std::error_code tryLockFile(int FD, std::chrono::milliseconds Timeout) {
+@@ -1241,9 +1273,13 @@ std::error_code tryLockFile(int FD, std::chrono::milliseconds Timeout) {
      usleep(1000);
    } while (std::chrono::steady_clock::now() < End);
    return make_error_code(errc::no_lock_available);
@@ -441,7 +490,7 @@ index 6e679f74869f0..e40621ebac551 100644
    struct flock Lock;
    memset(&Lock, 0, sizeof(Lock));
    Lock.l_type = F_WRLCK;
-@@ -1253,9 +1277,13 @@ std::error_code lockFile(int FD) {
+@@ -1253,9 +1289,13 @@ std::error_code lockFile(int FD) {
    if (::fcntl(FD, F_SETLKW, &Lock) != -1)
      return std::error_code();
    return errnoAsErrorCode();
@@ -455,7 +504,7 @@ index 6e679f74869f0..e40621ebac551 100644
    struct flock Lock;
    Lock.l_type = F_UNLCK;
    Lock.l_whence = SEEK_SET;
-@@ -1264,6 +1292,7 @@ std::error_code unlockFile(int FD) {
+@@ -1264,6 +1304,7 @@ std::error_code unlockFile(int FD) {
    if (::fcntl(FD, F_SETLK, &Lock) != -1)
      return std::error_code();
    return errnoAsErrorCode();
@@ -463,7 +512,7 @@ index 6e679f74869f0..e40621ebac551 100644
  }
  
  std::error_code closeFile(file_t &F) {
-@@ -1335,11 +1364,15 @@ std::error_code real_path(const Twine &path, SmallVectorImpl<char> &dest,
+@@ -1335,11 +1376,15 @@ std::error_code real_path(const Twine &path, SmallVectorImpl<char> &dest,
  }
  
  std::error_code changeFileOwnership(int FD, uint32_t Owner, uint32_t Group) {
@@ -479,7 +528,7 @@ index 6e679f74869f0..e40621ebac551 100644
  }
  
  } // end namespace fs
-@@ -1349,6 +1382,7 @@ namespace path {
+@@ -1349,6 +1394,7 @@ namespace path {
  bool home_directory(SmallVectorImpl<char> &result) {
    std::unique_ptr<char[]> Buf;
    char *RequestedDir = getenv("HOME");
@@ -487,7 +536,7 @@ index 6e679f74869f0..e40621ebac551 100644
    if (!RequestedDir) {
      long BufSize = sysconf(_SC_GETPW_R_SIZE_MAX);
      if (BufSize <= 0)
-@@ -1360,6 +1394,7 @@ bool home_directory(SmallVectorImpl<char> &result) {
+@@ -1360,6 +1406,7 @@ bool home_directory(SmallVectorImpl<char> &result) {
      if (pw && pw->pw_dir)
        RequestedDir = pw->pw_dir;
    }
@@ -496,7 +545,7 @@ index 6e679f74869f0..e40621ebac551 100644
      return false;
  
 diff --git a/llvm/lib/Support/Unix/Process.inc b/llvm/lib/Support/Unix/Process.inc
-index 84b10ff5d1d08..543a5a26e59bd 100644
+index 84b10ff5d..543a5a26e 100644
 --- a/llvm/lib/Support/Unix/Process.inc
 +++ b/llvm/lib/Support/Unix/Process.inc
 @@ -62,7 +62,8 @@ getRUsageTimes() {
@@ -552,7 +601,7 @@ index 84b10ff5d1d08..543a5a26e59bd 100644
  
  bool Process::StandardInIsUserInput() {
 diff --git a/llvm/lib/Support/Unix/Program.inc b/llvm/lib/Support/Unix/Program.inc
-index 2742734bb11ed..d4becf6ea7742 100644
+index 2742734bb..d4becf6ea 100644
 --- a/llvm/lib/Support/Unix/Program.inc
 +++ b/llvm/lib/Support/Unix/Program.inc
 @@ -71,6 +71,7 @@ ProcessInfo::ProcessInfo() : Pid(0), ReturnCode(0) {}
@@ -634,7 +683,7 @@ index 2742734bb11ed..d4becf6ea7742 100644
  
  std::error_code llvm::sys::ChangeStdinMode(fs::OpenFlags Flags) {
 diff --git a/llvm/lib/Support/Unix/Unix.h b/llvm/lib/Support/Unix/Unix.h
-index 1599241a344af..b378c05e9021b 100644
+index 1599241a3..b378c05e9 100644
 --- a/llvm/lib/Support/Unix/Unix.h
 +++ b/llvm/lib/Support/Unix/Unix.h
 @@ -30,7 +30,10 @@
@@ -649,7 +698,7 @@ index 1599241a344af..b378c05e9021b 100644
  #ifdef HAVE_UNISTD_H
  #include <unistd.h>
 diff --git a/llvm/lib/Support/Unix/Watchdog.inc b/llvm/lib/Support/Unix/Watchdog.inc
-index b33e52d88500d..415a23ee09777 100644
+index b33e52d88..415a23ee0 100644
 --- a/llvm/lib/Support/Unix/Watchdog.inc
 +++ b/llvm/lib/Support/Unix/Watchdog.inc
 @@ -19,13 +19,13 @@
@@ -669,10 +718,10 @@ index b33e52d88500d..415a23ee09777 100644
  #endif
  }
 diff --git a/llvm/lib/Support/raw_socket_stream.cpp b/llvm/lib/Support/raw_socket_stream.cpp
-index 4cd3d58b80198..90ee29065bc1b 100644
+index 04b323308..4136039d8 100644
 --- a/llvm/lib/Support/raw_socket_stream.cpp
 +++ b/llvm/lib/Support/raw_socket_stream.cpp
-@@ -41,6 +41,8 @@
+@@ -42,6 +42,8 @@
  
  using namespace llvm;
  
@@ -681,7 +730,7 @@ index 4cd3d58b80198..90ee29065bc1b 100644
  #ifdef _WIN32
  WSABalancer::WSABalancer() {
    WSADATA WsaData;
-@@ -323,3 +325,5 @@ ssize_t raw_socket_stream::read(char *Ptr, size_t Size,
+@@ -339,3 +341,5 @@ ssize_t raw_socket_stream::read(char *Ptr, size_t Size,
    }
    return raw_fd_stream::read(Ptr, Size);
  }
