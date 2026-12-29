@@ -11,7 +11,7 @@
 
 Compile and link **C / C++ / Objective-C** into **Apple Mach-O (`arm64` / `x86_64`)** binaries inside any **WASI Preview 1** runtime — built from upstream `llvm-project` (`llvmorg-19.1.7`) with in-process `-cc1` and zero `fork`/`posix_spawn`, serving as the clean-room WASI toolchain companion to [`ShintoKosei/apple-cross-action`](https://github.com/ShintoKosei/apple-cross-action).
 
-> **`wasm32-wasip1`** · **`AArch64;X86`** · **`-DCLANG_SPAWN_CC1=OFF`** · **`wasm-opt -Oz`** — 6 slim `.wasm` binaries + zero-symlink builtin headers (`104.91 MiB` total) + `SHA256SUMS.txt`.
+> **`wasm32-wasip1`** · **`AArch64;X86`** · **`-DCLANG_SPAWN_CC1=OFF`** · **`wasm-opt -Oz`** — 6 slim `.wasm` binaries + zero-symlink builtin headers (`104.71 MiB` total) + `SHA256SUMS.txt`.
 
 ## 1. Core Pipeline & Supported Hosts
 
@@ -34,13 +34,13 @@ Every GitHub Release bundles only open-source upstream LLVM/Clang/LLD WASI binar
 
 | Artifact | Size | Purpose |
 | --- | --- | --- |
-| **`clang-apple.wasm`** | `50.60 MiB` | Upstream LLVM 19 Clang (`AArch64;X86`, `-DCLANG_SPAWN_CC1=OFF`, integrated assembler, `wasm-opt -Oz`) |
-| **`ld64-lld.wasm`** | `32.32 MiB` | Upstream LLD Mach-O linker (`ld64.lld` / `-flavor darwin`, `wasm-opt -Oz`) |
+| **`clang-apple.wasm`** | `50.61 MiB` | Upstream LLVM 19 Clang (`AArch64;X86`, `-DCLANG_SPAWN_CC1=OFF`, integrated assembler, `wasm-opt -Oz`) |
+| **`ld64-lld.wasm`** | `32.33 MiB` | Upstream LLD Mach-O linker (`ld64.lld` / `-flavor darwin`, `wasm-opt -Oz`) |
 | **`llvm-ar.wasm`** | `8.16 MiB` | Upstream LLVM static archive utility (`wasm-opt -Oz`) |
 | **`llvm-lipo.wasm`** | `8.05 MiB` | Upstream LLVM Universal2/Fat Mach-O multiplexer (`wasm-opt -Oz`) |
 | **`llvm-strip.wasm`** | `3.07 MiB` | Upstream LLVM Mach-O symbol stripper (`wasm-opt -Oz`) |
 | **`clang-resource-headers.tar.gz`** | `0.95 MiB` | Clang builtin compiler headers (`stddef.h`, `stdint.h`, `arm_neon.h`, etc.; zero symlinks) |
-| **`apple-cross-core.wasm`** | `1.76 MiB` | Pure-Rust `apple-cross-core` (`wasm32-wasip1` `+simd128`) for SDK synthesis, Mach-O alignment, `codesign`, and zip/DMG packing |
+| **`apple-cross-core.wasm`** | `1.53 MiB` | Pure-Rust `apple-cross-core` (`wasm32-wasip1` `+simd128`) for SDK synthesis, Mach-O alignment, `codesign`, and zip/DMG packing |
 | **`SHA256SUMS.txt`** | Manifest | Deterministic SHA-256 checksums for every published Release file |
 
 ## 3. Quickstart

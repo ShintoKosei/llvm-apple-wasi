@@ -231,13 +231,13 @@ jobs:
           ls -lh dist/
 
       - name: Install Rust 1.101.0 toolchain (wasm32-wasip1)
-        if: ${{ inputs.include_apple_cross_core != false }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.include_apple_cross_core != false }}
         uses: dtolnay/rust-toolchain@1.101.0
         with:
           targets: wasm32-wasip1
 
       - name: Build apple-cross-core.wasm (wasm32-wasip1 +simd128)
-        if: ${{ inputs.include_apple_cross_core != false }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.include_apple_cross_core != false }}
         run: |
           set -euo pipefail
           CORE_REF="${{ inputs.apple_cross_action_ref || 'main' }}"

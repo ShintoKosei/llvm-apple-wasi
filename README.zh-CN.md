@@ -11,7 +11,7 @@
 
 在任意 **WASI Preview 1** 运行时内直接将 **C / C++ / Objective-C** 编译并链接为 **Apple Mach-O（`arm64` / `x86_64`）** 二进制 —— 基于上游 `llvm-project`（`llvmorg-19.1.7`）裁剪构建，进程内直跑 `-cc1` 且零 `fork`/`posix_spawn`，作为 [`ShintoKosei/apple-cross-action`](https://github.com/ShintoKosei/apple-cross-action) 的洁净室 WASI 伴侣工具链。
 
-> **`wasm32-wasip1`** · **`AArch64;X86`** · **`-DCLANG_SPAWN_CC1=OFF`** · **`wasm-opt -Oz`** —— 6 个精简 `.wasm` 二进制 + 零软链编译器内置头文件（合计 `104.91 MiB`）与 `SHA256SUMS.txt`。
+> **`wasm32-wasip1`** · **`AArch64;X86`** · **`-DCLANG_SPAWN_CC1=OFF`** · **`wasm-opt -Oz`** —— 6 个精简 `.wasm` 二进制 + 零软链编译器内置头文件（合计 `104.71 MiB`）与 `SHA256SUMS.txt`。
 
 ## 一、核心管线与运行宿主矩阵
 
@@ -34,13 +34,13 @@ flowchart LR
 
 | 产物文件 | 瘦身大小 | 用途说明 |
 | --- | --- | --- |
-| **`clang-apple.wasm`** | `50.60 MiB` | 上游 LLVM 19 Clang（`AArch64;X86`、`-DCLANG_SPAWN_CC1=OFF`、内置汇编器、`wasm-opt -Oz`） |
-| **`ld64-lld.wasm`** | `32.32 MiB` | 上游 LLD Mach-O 链接器（`ld64.lld` / `-flavor darwin`、`wasm-opt -Oz`） |
+| **`clang-apple.wasm`** | `50.61 MiB` | 上游 LLVM 19 Clang（`AArch64;X86`、`-DCLANG_SPAWN_CC1=OFF`、内置汇编器、`wasm-opt -Oz`） |
+| **`ld64-lld.wasm`** | `32.33 MiB` | 上游 LLD Mach-O 链接器（`ld64.lld` / `-flavor darwin`、`wasm-opt -Oz`） |
 | **`llvm-ar.wasm`** | `8.16 MiB` | 上游 LLVM 静态归档打包工具（`wasm-opt -Oz`） |
 | **`llvm-lipo.wasm`** | `8.05 MiB` | 上游 LLVM Universal2/Fat Mach-O 胖二进制合成与切片工具（`wasm-opt -Oz`） |
 | **`llvm-strip.wasm`** | `3.07 MiB` | 上游 LLVM Mach-O 符号剥离工具（`wasm-opt -Oz`） |
 | **`clang-resource-headers.tar.gz`** | `0.95 MiB` | Clang 编译器内置头文件（`stddef.h`、`stdint.h`、`arm_neon.h` 等，零符号链接） |
-| **`apple-cross-core.wasm`** | `1.76 MiB` | 纯 Rust `apple-cross-core`（`wasm32-wasip1` `+simd128`），提供 SDK 合成、Mach-O 对齐、`codesign` 与打包能力 |
+| **`apple-cross-core.wasm`** | `1.53 MiB` | 纯 Rust `apple-cross-core`（`wasm32-wasip1` `+simd128`），提供 SDK 合成、Mach-O 对齐、`codesign` 与打包能力 |
 | **`SHA256SUMS.txt`** | 校验清单 | 全部 Release 产物的确定性 SHA-256 哈希清单 |
 
 ## 三、快速上手
