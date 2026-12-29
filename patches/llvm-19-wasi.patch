@@ -11,6 +11,23 @@ index 28c3b52483e51..9bb94bbab6931 100644
        getpid();
  #else
        0;
+diff --git a/lld/Common/Filesystem.cpp b/lld/Common/Filesystem.cpp
+index c2d3644191c9f..3aaa8e9b2f020 100644
+--- a/lld/Common/Filesystem.cpp
++++ b/lld/Common/Filesystem.cpp
+@@ -45,8 +45,11 @@ void lld::unlinkAsync(StringRef path) {
+   if (!sys::fs::exists(path) || !sys::fs::is_regular_file(path))
+     return;
+ 
++// If threads are disabled, remove the file synchronously.
++#if !LLVM_ENABLE_THREADS
++  sys::fs::remove(path);
+ // Removing a file is async on windows.
+-#if defined(_WIN32)
++#elif defined(_WIN32)
+   // On Windows co-operative programs can be expected to open LLD's
+   // output in FILE_SHARE_DELETE mode. This allows us to delete the
+   // file (by moving it to a temporary filename and then deleting
 diff --git a/llvm/cmake/config-ix.cmake b/llvm/cmake/config-ix.cmake
 index 0aae13e30f2ab..cb405d5cf9888 100644
 --- a/llvm/cmake/config-ix.cmake
@@ -93,17 +110,19 @@ index 4f8f883a75f32..1d933ab710974 100644
  }
  
 diff --git a/llvm/lib/Support/CrashRecoveryContext.cpp b/llvm/lib/Support/CrashRecoveryContext.cpp
-index f53aea177d612..143156a6e227a 100644
+index f53aea177d612..4cb2d2271262f 100644
 --- a/llvm/lib/Support/CrashRecoveryContext.cpp
 +++ b/llvm/lib/Support/CrashRecoveryContext.cpp
-@@ -13,8 +13,15 @@
+@@ -13,8 +13,17 @@
  #include "llvm/Support/Signals.h"
  #include "llvm/Support/thread.h"
  #include <cassert>
 +#if !defined(__wasi__)
 +#include <csignal>
 +#endif
++#if LLVM_ENABLE_THREADS
  #include <mutex>
++#endif
 +#if HAVE_SETJMP
 +// We can rely on setjmp to exist everywhere except for a subset of WebAssembly
 +// builds.
@@ -112,7 +131,7 @@ index f53aea177d612..143156a6e227a 100644
  
  using namespace llvm;
  
-@@ -31,7 +38,9 @@ struct CrashRecoveryContextImpl {
+@@ -31,7 +40,9 @@ struct CrashRecoveryContextImpl {
    const CrashRecoveryContextImpl *Next;
  
    CrashRecoveryContext *CRC;
@@ -122,17 +141,16 @@ index f53aea177d612..143156a6e227a 100644
    volatile unsigned Failed : 1;
    unsigned SwitchedThread : 1;
    unsigned ValidJumpBuffer : 1;
-@@ -50,9 +59,7 @@ struct CrashRecoveryContextImpl {
+@@ -50,7 +61,7 @@ struct CrashRecoveryContextImpl {
    /// Called when the separate crash-recovery thread was finished, to
    /// indicate that we don't need to clear the thread-local CurrentContext.
    void setSwitchedThread() {
 -#if defined(LLVM_ENABLE_THREADS) && LLVM_ENABLE_THREADS != 0
++#if LLVM_ENABLE_THREADS
      SwitchedThread = true;
--#endif
+ #endif
    }
- 
-   // If the function ran by the CrashRecoveryContext crashes or fails, then
-@@ -72,9 +79,11 @@ struct CrashRecoveryContextImpl {
+@@ -72,19 +83,23 @@ struct CrashRecoveryContextImpl {
  
      CRC->RetCode = RetCode;
  
@@ -144,7 +162,40 @@ index f53aea177d612..143156a6e227a 100644
  
      // Otherwise let the caller decide of the outcome of the crash. Currently
      // this occurs when using SEH on Windows with MSVC or clang-cl.
-@@ -329,7 +338,16 @@ static void uninstallExceptionOrSignalHandlers() {
+   }
+ };
+ 
+-std::mutex &getCrashRecoveryContextMutex() {
++#if LLVM_ENABLE_THREADS
++static std::mutex &getCrashRecoveryContextMutex() {
+   static std::mutex CrashRecoveryContextMutex;
+   return CrashRecoveryContextMutex;
+ }
++#endif
+ 
+ static bool gCrashRecoveryEnabled = false;
+ 
+@@ -138,7 +153,9 @@ CrashRecoveryContext *CrashRecoveryContext::GetCurrent() {
+ }
+ 
+ void CrashRecoveryContext::Enable() {
++#if LLVM_ENABLE_THREADS
+   std::lock_guard<std::mutex> L(getCrashRecoveryContextMutex());
++#endif
+   // FIXME: Shouldn't this be a refcount or something?
+   if (gCrashRecoveryEnabled)
+     return;
+@@ -147,7 +164,9 @@ void CrashRecoveryContext::Enable() {
+ }
+ 
+ void CrashRecoveryContext::Disable() {
++#if LLVM_ENABLE_THREADS
+   std::lock_guard<std::mutex> L(getCrashRecoveryContextMutex());
++#endif
+   if (!gCrashRecoveryEnabled)
+     return;
+   gCrashRecoveryEnabled = false;
+@@ -329,7 +348,16 @@ static void uninstallExceptionOrSignalHandlers() {
    }
  }
  
@@ -162,7 +213,7 @@ index f53aea177d612..143156a6e227a 100644
  
  // Generic POSIX implementation.
  //
-@@ -417,10 +435,12 @@ bool CrashRecoveryContext::RunSafely(function_ref<void()> Fn) {
+@@ -417,10 +445,12 @@ bool CrashRecoveryContext::RunSafely(function_ref<void()> Fn) {
      CrashRecoveryContextImpl *CRCI = new CrashRecoveryContextImpl(this);
      Impl = CRCI;
  
@@ -175,7 +226,7 @@ index f53aea177d612..143156a6e227a 100644
    }
  
    Fn();
-@@ -467,7 +487,9 @@ bool CrashRecoveryContext::isCrash(int RetCode) {
+@@ -467,7 +497,9 @@ bool CrashRecoveryContext::isCrash(int RetCode) {
  bool CrashRecoveryContext::throwIfCrash(int RetCode) {
    if (!isCrash(RetCode))
      return false;

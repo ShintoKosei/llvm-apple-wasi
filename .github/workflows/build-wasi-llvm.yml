@@ -13,7 +13,7 @@ on:
       wasi_sdk_version:
         description: "Upstream wasi-sdk release major version"
         required: false
-        default: "25"
+        default: "29"
       release_tag:
         description: "Release tag to publish (defaults to GITHUB_REF_NAME on tag push)"
         required: false
@@ -47,7 +47,7 @@ jobs:
     timeout-minutes: 240
     env:
       LLVM_TAG: ${{ inputs.llvm_tag || 'llvmorg-19.1.7' }}
-      WASI_SDK_MAJOR: ${{ inputs.wasi_sdk_version || '25' }}
+      WASI_SDK_MAJOR: ${{ inputs.wasi_sdk_version || '29' }}
       BINARYEN_VERSION: "version_121"
       WASMTIME_VERSION: "v29.0.1"
     steps:
