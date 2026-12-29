@@ -11,7 +11,7 @@ Zero Apple SDK files are used:
   4. Links an ARM64 Mach-O executable via `ld64-lld.wasm` against a minimal synthetic
      open-text `.tbd` stub (no Apple SDK files).
   5. If `apple-cross-core.wasm` is present in the dist directory, runs `version` and
-     `codesign --binary` on the linked ARM64 Mach-O executable and asserts `LC_CODE_SIGNATURE`.
+     `codesign <target> --identifier ...` on the linked ARM64 Mach-O executable and asserts `LC_CODE_SIGNATURE`.
 """
 
 from __future__ import annotations

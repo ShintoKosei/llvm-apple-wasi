@@ -52,7 +52,7 @@ jobs:
       WASMTIME_VERSION: "v29.0.1"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Reclaim runner disk space for LLVM build
         run: |
@@ -230,27 +230,37 @@ jobs:
           tar -chzf dist/clang-resource-headers.tar.gz -C "$(dirname "$CLANG_RES_DIR")" include
           ls -lh dist/
 
-      - name: Optional integration slot — build apple-cross-core.wasm (wasm32-wasip1 +simd128)
+      - name: Install Rust 1.101.0 toolchain (wasm32-wasip1)
         if: ${{ inputs.include_apple_cross_core != false }}
-        continue-on-error: true
+        uses: dtolnay/rust-toolchain@1.101.0
+        with:
+          targets: wasm32-wasip1
+
+      - name: Build apple-cross-core.wasm (wasm32-wasip1 +simd128)
+        if: ${{ inputs.include_apple_cross_core != false }}
         run: |
           set -euo pipefail
           CORE_REF="${{ inputs.apple_cross_action_ref || 'main' }}"
           git clone --depth 1 --branch "$CORE_REF" \
             https://github.com/ShintoKosei/apple-cross-action.git "$RUNNER_TEMP/apple-cross-action"
-          if [ -f "$RUNNER_TEMP/apple-cross-action/crates/apple-cross-core/Cargo.toml" ]; then
-            rustup target add wasm32-wasip1
-            RUSTFLAGS="-C target-feature=+simd128" cargo build \
-              --manifest-path "$RUNNER_TEMP/apple-cross-action/crates/apple-cross-core/Cargo.toml" \
-              --release --locked --target wasm32-wasip1
-            CORE_WASM="$RUNNER_TEMP/apple-cross-action/crates/apple-cross-core/target/wasm32-wasip1/release/apple-cross-core.wasm"
-            if [ -f "$CORE_WASM" ]; then
-              "$BINARYEN_BIN/wasm-opt" -Oz --strip-debug --enable-bulk-memory --enable-sign-ext \
-                --enable-mutable-globals --enable-nontrapping-float-to-int --enable-simd \
-                "$CORE_WASM" -o dist/apple-cross-core.wasm
-              ls -lh dist/apple-cross-core.wasm
-            fi
+          CORE_MANIFEST="$RUNNER_TEMP/apple-cross-action/crates/apple-cross-core/Cargo.toml"
+          if [ ! -f "$CORE_MANIFEST" ]; then
+            echo "ERROR: apple-cross-core Cargo.toml not found at ${CORE_MANIFEST}" >&2
+            exit 1
           fi
+          RUSTFLAGS="-C target-feature=+simd128" cargo build \
+            --manifest-path "$CORE_MANIFEST" \
+            --bin apple-cross-core \
+            --release --locked --target wasm32-wasip1
+          CORE_WASM="$RUNNER_TEMP/apple-cross-action/crates/apple-cross-core/target/wasm32-wasip1/release/apple-cross-core.wasm"
+          if [ ! -f "$CORE_WASM" ]; then
+            echo "ERROR: built apple-cross-core.wasm not found at ${CORE_WASM}" >&2
+            exit 1
+          fi
+          "$BINARYEN_BIN/wasm-opt" -Oz --strip-debug --enable-bulk-memory --enable-sign-ext \
+            --enable-mutable-globals --enable-nontrapping-float-to-int --enable-simd \
+            "$CORE_WASM" -o dist/apple-cross-core.wasm
+          ls -lh dist/apple-cross-core.wasm
 
       - name: Run cloud wasmtime E2E smoke test (C + ObjC -> ld64.lld -> arm64 Mach-O)
         run: |
@@ -262,7 +272,7 @@ jobs:
           cat dist/SHA256SUMS.txt
 
       - name: Upload WASI toolchain artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: llvm-apple-wasi-dist
           path: dist/*
