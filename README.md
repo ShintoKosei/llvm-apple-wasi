@@ -11,7 +11,7 @@
 
 Compile and link **C / C++ / Objective-C** into **Apple Mach-O (`arm64` / `x86_64`)** binaries inside any **WASI Preview 1** runtime — built from upstream `llvm-project` (`llvmorg-19.1.7`) with in-process `-cc1` and zero `fork`/`posix_spawn`, serving as the clean-room WASI toolchain companion to [`ShintoKosei/apple-cross-action`](https://github.com/ShintoKosei/apple-cross-action).
 
-> **`wasm32-wasip1`** · **`AArch64;X86`** · **`-DCLANG_SPAWN_CC1=OFF`** · **`wasm-opt -Oz`** — 6 slim `.wasm` binaries + zero-symlink builtin headers (`106.31 MiB` total) + `SHA256SUMS.txt`.
+> **`wasm32-wasip1`** · **`AArch64;X86`** · **`-DCLANG_SPAWN_CC1=OFF`** · **`wasm-opt -Oz`** — 6 slim `.wasm` binaries + zero-symlink builtin headers (`106.33 MiB` total) + `SHA256SUMS.txt`.
 
 ## 1. Core Pipeline & Supported Hosts
 
@@ -40,7 +40,7 @@ Every GitHub Release bundles only open-source upstream LLVM/Clang/LLD WASI binar
 | **`llvm-lipo.wasm`** | `8.05 MiB` | Upstream LLVM Universal2/Fat Mach-O multiplexer (`wasm-opt -Oz`) |
 | **`llvm-strip.wasm`** | `3.07 MiB` | Upstream LLVM Mach-O symbol stripper (`wasm-opt -Oz`) |
 | **`clang-resource-headers.tar.gz`** | `0.95 MiB` | Clang builtin compiler headers (`stddef.h`, `stdint.h`, `arm_neon.h`, etc.; zero symlinks) |
-| **`apple-cross-core.wasm`** | `3.13 MiB` | Pure-Rust `apple-cross-core` `v2.1.0` (`wasm32-wasip1` `+simd128`, `29` subcommands) for SDK synthesis, Mach-O align/prelink, `codesign`, 6-chain shader matrix & zip/DMG packing |
+| **`apple-cross-core.wasm`** | `3.15 MiB` | Pure-Rust `apple-cross-core` `v2.1.1` (`wasm32-wasip1` `+simd128`, `29` subcommands) for SDK synthesis, Mach-O align/prelink, `codesign`, 6-chain shader matrix & zip/DMG packing |
 | **`SHA256SUMS.txt`** | Manifest | Deterministic SHA-256 checksums for every published Release file |
 
 ## 3. Quickstart
